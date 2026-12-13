@@ -155,6 +155,8 @@ function criarFila() {
   /** vendas descartadas pelo banco: ficam avisando até alguém dispensar */
   let perdidas: string[] = []
   let envio: Promise<void> | null = null
+  /** vendas que chegaram à nuvem e depois foram tiradas da fila (Desfazer): aí precisa cancelar lá */
+  const subiram = new Set<string>()
   let timer: number | undefined
   const ouvintes = new Set<() => void>()
   let aoEnviar: ((data: string) => Promise<unknown>) | null = null
@@ -193,6 +195,8 @@ function criarFila() {
 
   async function enviarTudo() {
     for (const [id, p] of [...pendentes]) {
+      // Desfeita (tirada da fila) antes de chegar a vez dela: não sobe.
+      if (!pendentes.has(id)) continue
       const agora = new Date().toISOString()
       let etapa: 'venda' | 'estoque' = 'venda'
       try {
@@ -201,6 +205,7 @@ function criarFila() {
         if (!p.vendaSalva && !(await db.buscar<Venda>('vendas', id))) {
           await db.salvarVarios<Venda>('vendas', [{ ...p.venda, atualizado_em: agora } as Venda])
         }
+        subiram.add(id)
         marcarSalva(id)
         etapa = 'estoque'
         // Cancelada (Desfazer) enquanto subia: não dá baixa no estoque.
@@ -296,8 +301,18 @@ function criarFila() {
     descartar(id: string): { estava: boolean; talvezNaNuvem: boolean } {
       const p = pendentes.get(id)
       if (!p) return { estava: false, talvezNaNuvem: true }
+      if (p.vendaSalva) subiram.add(id)
       tirar(id)
       return { estava: true, talvezNaNuvem: !!p.vendaSalva || envio !== null }
+    },
+    /**
+     * Espera o envio em andamento terminar e diz se a venda chegou à nuvem. Com a internet lenta,
+     * o Desfazer pode chegar com a venda "a caminho": cancelar antes de ela chegar deixaria a
+     * venda concluída lá.
+     */
+    async chegouNaNuvem(id: string): Promise<boolean> {
+      while (envio) await envio.catch(() => {})
+      return subiram.has(id)
     },
     enviarAgora: () => enviar(),
     aguardando: (data?: string) => [...pendentes.values()].filter((p) => !data || p.venda.data === data).length,
@@ -440,6 +455,7 @@ export function useCancelarVenda() {
       // Ainda na fila deste aparelho: some antes de subir (se já pode ter subido, cancela lá também).
       const { estava, talvezNaNuvem } = fila.descartar(venda.id)
       if (estava && !talvezNaNuvem) return
+      if (estava && !(await fila.chegouNaNuvem(venda.id))) return
       const atual = await db.buscar<Venda>('vendas', venda.id)
       if (!atual) {
         if (estava) return

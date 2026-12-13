@@ -40,7 +40,10 @@ export default function LancamentoFormPage() {
   const lancamentos = useLancamentos()
 
   const consultas = [contas, categorias, ...(id ? [lancamentos] : [])]
-  if (consultas.some((c) => c.isLoading)) return <Carregando />
+  // Na edição, espera a lista atualizada (o cache do aparelho pode ser de antes de uma mudança
+  // feita no outro aparelho; salvar por cima dele desfaria essa mudança).
+  const atualizando = !!id && !lancamentos.isFetchedAfterMount && lancamentos.fetchStatus === 'fetching'
+  if (consultas.some((c) => c.isLoading) || atualizando) return <Carregando />
   const comErro = consultas.find((c) => c.isError)
   if (comErro) return <Erro mensagem={mensagemDe(comErro.error)} tentarDeNovo={() => consultas.forEach((c) => void c.refetch())} />
 

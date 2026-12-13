@@ -187,14 +187,29 @@ export function lerValorOfx(texto: string | undefined): number {
   return Math.round((negativo ? -n : n) * 100) / 100
 }
 
-/** "20261015120000[-3:BRT]", "20261015", "2026-10-15" → "2026-10-15" (a data como o banco escreveu). */
+/**
+ * "20261015120000[-3:BRT]", "20261015", "2026-10-15" → "2026-10-15" (a data como o banco escreveu).
+ * Exceção: hora com fuso que não é o de Brasília (ex.: "20261101013000[0:GMT]", Pix das 22h30 de
+ * 31/10 gravado em UTC) vira a data de Brasília; senão a transação da noite cairia no dia (e no mês)
+ * seguinte. Meia-noite em ponto fica como está: é só a data, sem hora de verdade.
+ */
 export function lerDataOfx(texto: string | undefined): string | undefined {
   if (!texto) return undefined
-  const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(texto.trim())
+  const t = texto.trim()
+  const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(t)
   if (!m) return undefined
   const [, a, me, d] = m
   const data = new Date(Date.UTC(Number(a), Number(me) - 1, Number(d)))
   if (data.getUTCFullYear() !== Number(a) || data.getUTCMonth() !== Number(me) - 1 || data.getUTCDate() !== Number(d)) return undefined
+  const h = /^\d{4}-?\d{2}-?\d{2}T?(\d{2}):?(\d{2})(?::?(\d{2}))?[^[]*\[\s*([+-]?\d{1,2})(?:[.:](\d{2}))?\s*(?::[^\]]*)?\]/.exec(t)
+  if (h) {
+    const minutos = Number(h[1]) * 60 + Number(h[2])
+    const fuso = Number(h[4]) * 60 + (h[4].startsWith('-') ? -1 : 1) * Number(h[5] ?? 0)
+    if (minutos + Number(h[3] ?? 0) > 0 && fuso !== -180 && Math.abs(fuso) <= 14 * 60) {
+      const brasilia = new Date(data.getTime() + (minutos - fuso - 180) * 60_000)
+      return brasilia.toISOString().slice(0, 10)
+    }
+  }
   return `${a}-${me}-${d}`
 }
 

@@ -21,7 +21,9 @@ export default function ConfigPage() {
   return (
     <div>
       <TituloPagina titulo="Preços e margens" subtitulo="Usados para calcular o preço de venda das receitas" />
-      {config.isPending ? (
+      {/* Espera a versão atual: o cache do aparelho pode estar atrasado (mudaram no outro celular) e,
+          ao salvar, gravaria os valores antigos de volta. Sem internet (busca pausada), usa o que tem. */}
+      {config.isPending || (!config.isFetchedAfterMount && config.fetchStatus === 'fetching') ? (
         <Carregando />
       ) : config.isError ? (
         <Erro mensagem={config.error.message} tentarDeNovo={() => config.refetch()} />

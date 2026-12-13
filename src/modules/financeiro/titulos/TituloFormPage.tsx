@@ -36,14 +36,20 @@ export default function TituloFormPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const editando = !!id && id !== 'nova'
-  const { data: titulos, isLoading, isError, error, refetch } = useTitulos()
+  const { data: titulos, isLoading, isError, error, refetch, isFetchedAfterMount, fetchStatus } = useTitulos()
+  const lancamentos = useLancamentos()
 
   if (!editando) {
     const tipo: TipoTitulo = params.get('tipo') === 'receber' ? 'receber' : 'pagar'
     return <Formulario key={`nova-${tipo}`} tipoInicial={tipo} />
   }
 
-  if (isLoading) return <Carregando />
+  // Espera os dados atualizados (o cache do aparelho pode ser de antes de uma mudança feita no outro
+  // aparelho): salvar por cima desfaria a mudança, e o "falta pagar" sairia errado.
+  const atualizando =
+    (!isFetchedAfterMount && fetchStatus === 'fetching') ||
+    (!lancamentos.isFetchedAfterMount && lancamentos.fetchStatus === 'fetching')
+  if (isLoading || lancamentos.isLoading || atualizando) return <Carregando />
   if (isError) return <Erro mensagem={mensagemDe(error)} tentarDeNovo={() => refetch()} />
 
   const titulo = titulos?.find((t) => t.id === id)

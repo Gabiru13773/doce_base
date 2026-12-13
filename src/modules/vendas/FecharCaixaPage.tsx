@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAviso } from '../../components/Aviso'
 import { BarraAcao, Botao, Carregando, Cartao, Entrada, EntradaNumero, Erro, TituloPagina, Vazio } from '../../components/ui'
 import { centavos } from '../../lib/compras'
+import { somarDias } from '../../lib/financeiro'
 import { novoId } from '../../lib/db'
 import { lerNumero, moeda, paraCampo } from '../../lib/format'
 import { dinheiroEsperado, planoFechamento, resumoDia, type ConfigPdv } from '../../lib/vendas'
@@ -76,6 +77,7 @@ export default function FecharCaixaPage() {
       <Voltar padrao={`/vendas/dia?data=${data}`} />
       <TituloPagina titulo="Caixa do dia" subtitulo={diaPorExtenso(data, hoje)} />
       <div className="flex flex-col gap-8 pb-24">
+        {data === hoje && <AvisoOntemAberto ontem={somarDias(hoje, -1)} fechado={!!fechamentos.data?.some((f) => f.data === somarDias(hoje, -1))} />}
         {corpo}
         <FechamentosRecentes fechamentos={fechamentos.data ?? []} hoje={hoje} atual={data} />
         {/* No celular os Ajustes não estão no menu: ficam aqui, à mão de quem fecha o caixa. */}
@@ -332,7 +334,7 @@ function Formulario({
                     <div className="flex items-start gap-3">
                       <Banknote className="mt-0.5 size-6 shrink-0 text-ok" aria-hidden />
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold">Dinheiro: entra no caixa hoje</p>
+                        <p className="font-semibold">Dinheiro: entra no caixa {data === hoje ? 'hoje' : `em ${dataBr(data)}`}</p>
                         <p className="text-sm text-suave">{l.descricao}</p>
                         {caixaDoAjuste && <p className="text-sm text-suave">Na conta {nomeConta(contaCaixa)}</p>}
                       </div>
@@ -413,6 +415,24 @@ function Formulario({
         </>
       )}
     </form>
+  )
+}
+
+/**
+ * Depois da meia-noite o "Caixa" do menu abre o dia novo, vazio: avisa se o caixa de ontem ficou
+ * aberto com vendas (senão elas nunca chegam ao Financeiro).
+ */
+function AvisoOntemAberto({ ontem, fechado }: { ontem: string; fechado: boolean }) {
+  const vendas = useVendasDoDia(ontem)
+  const abertas = (vendas.data ?? []).filter((v) => v.status === 'concluida' && !v.fechamento_id).length
+  if (fechado || abertas === 0) return null
+  return (
+    <Alerta>
+      O caixa de ontem ({dataBr(ontem)}) ficou aberto, com {abertas === 1 ? '1 venda' : `${abertas} vendas`}.{' '}
+      <Link to={`/vendas/caixa?data=${ontem}`} className="font-semibold text-marca underline">
+        Fechar o caixa de ontem
+      </Link>
+    </Alerta>
   )
 }
 

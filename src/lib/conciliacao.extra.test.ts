@@ -141,3 +141,33 @@ describe('já importada (FITID)', () => {
     expect(l).toMatchObject({ tipo: 'transferencia', conta_id: 'nubank', conta_destino_id: 'inter', ofx_fitid: 'inter-77', ofx_conta_id: 'inter' })
   })
 })
+
+describe('banco do cliente não é conta própria', () => {
+  const contas = [
+    { id: CONTA, nome: 'Nubank', tipo: 'banco' as const, ativo: true },
+    { id: 'cef', nome: 'Caixa', tipo: 'banco' as const, ativo: true },
+    { id: 'inter', nome: 'Inter', tipo: 'banco' as const, ativo: true },
+  ]
+  // Pix de cliente que tem conta na Caixa: antes virava "parece transferência" para a conta Caixa,
+  // perdia a categoria e não baixava a conta do Pix do PDV.
+  it('Pix de cliente da Caixa continua ligando ao Pix do PDV', () => {
+    const pix = { id: 'pdv-pix', tipo: 'receber' as const, descricao: 'Vendas Pix 10/10', pessoa: null, categoria_id: null, valor: 180, vencimento: '2026-10-10', fechamento_id: 'f1', forma_pdv: 'pix' as const }
+    const [l] = sugerir(
+      [tr('a', '2026-10-10', 120, 'Transferência recebida pelo Pix - CLIENTE BETA - •••.555.666-•• - CAIXA ECONOMICA FEDERAL (0104) Agência: 1 Conta: 5-1')],
+      ctx({ contas, titulos: [pix] }),
+    )
+    expect(l.talvezTransferencia).toBe(false)
+    expect(l.pdv?.titulos[0].tituloId).toBe('pdv-pix')
+  })
+  it('o banco fica só como palpite da outra conta; no texto principal ainda é transferência', () => {
+    const [nu, ted] = sugerir(
+      [
+        tr('a', '2026-10-05', -500, 'Transferência enviada pelo Pix - ANA E BETO - •••.111.222-•• - BANCO INTER (0077) Agência: 1 Conta: 3'),
+        tr('b', '2026-10-05', -300, 'TED ENVIADA BANCO INTER'),
+      ],
+      ctx({ contas }),
+    )
+    expect([nu.talvezTransferencia, nu.contaTransferenciaId]).toEqual([false, 'inter'])
+    expect([ted.talvezTransferencia, ted.contaTransferenciaId]).toEqual([true, 'inter'])
+  })
+})

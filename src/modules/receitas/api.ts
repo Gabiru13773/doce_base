@@ -109,11 +109,17 @@ export function useContextoCalculo() {
     }
   }, [receitas.data, insumos.data, config.data])
 
+  // A consulta "todas" vem sem ordem (no Supabase, qualquer ordem): os seletores mostram em ordem alfabética.
+  const receitasAtivas = useMemo(
+    () => (receitas.data ?? []).filter((r) => r.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+    [receitas.data],
+  )
+
   return {
     contexto,
     config: config.data ?? null,
-    /** Receitas ativas (para listas e seletores). */
-    receitasAtivas: (receitas.data ?? []).filter((r) => r.ativo !== false),
+    /** Receitas ativas, em ordem alfabética (para listas e seletores). */
+    receitasAtivas,
     /** Insumos ativos (para listas e seletores). */
     insumosAtivos: ativos.data ?? [],
     carregando: receitas.isPending || insumos.isPending || config.isPending || ativos.isPending,

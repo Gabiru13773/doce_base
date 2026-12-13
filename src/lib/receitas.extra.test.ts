@@ -438,3 +438,50 @@ describe('plural', () => {
     expect(textoRendimento({ rendimento_qtd: 0, rendimento_unidade: 'un', rendimento_nome: 'fatia' })).toBe('0 fatias')
   })
 })
+
+describe('cenário parecido com o real (farinha em kg, leite condensado de 395 g, ovos em dúzia, brigadeiro no bolo)', () => {
+  const ins: InsumoCalculo[] = [
+    { id: 'farinha', nome: 'Farinha', qtdCompra: 1, unidadeCompra: 'kg', precoCompra: 5 },
+    { id: 'lc', nome: 'Leite condensado', qtdCompra: 395, unidadeCompra: 'g', precoCompra: 6.5 },
+    { id: 'ovos', nome: 'Ovos', qtdCompra: 1, unidadeCompra: 'dz', precoCompra: 12 },
+    { id: 'leite', nome: 'Leite', qtdCompra: 1, unidadeCompra: 'l', precoCompra: 5 },
+    { id: 'choco', nome: 'Chocolate', qtdCompra: 200, unidadeCompra: 'g', precoCompra: 8 },
+    { id: 'mant', nome: 'Manteiga', qtdCompra: 200, unidadeCompra: 'g', precoCompra: 10 },
+  ]
+  const brig = receita({
+    id: 'brig', nome: 'Brigadeiro', rendimento_qtd: 0.8, rendimento_unidade: 'kg', tempo_preparo_min: 30,
+    itens: [
+      { tipo: 'insumo', id: 'lc', quantidade: 790 },
+      { tipo: 'insumo', id: 'choco', quantidade: 30 },
+      { tipo: 'insumo', id: 'mant', quantidade: 20 },
+    ],
+  })
+  const bolo = receita({
+    id: 'bolo', nome: 'Bolo', rendimento_qtd: 12, rendimento_nome: 'fatia', tempo_preparo_min: 60,
+    itens: [
+      { tipo: 'insumo', id: 'farinha', quantidade: 300 },
+      { tipo: 'insumo', id: 'ovos', quantidade: 4 },
+      { tipo: 'insumo', id: 'leite', quantidade: 240 },
+      { tipo: 'receita', id: 'brig', quantidade: 400 },
+    ],
+  })
+  const ctx: Contexto = { receitas: new Map([brig, bolo].map((r) => [r.id, r])), insumos: new Map(ins.map((i) => [i.id, i])), valorHora: 20 }
+
+  it('brigadeiro: 2 caixinhas + chocolate + manteiga + 30 min = R$ 31,50 o kg', () => {
+    const c = calcularCusto('brig', ctx)
+    expect(c.custoIngredientes).toBeCloseTo(15.2, 6)
+    expect(c.custoDireto).toBeCloseTo(25.2, 6)
+    expect(precificar(brig, c.custoDireto, cfg).custoPorUnidade).toBeCloseTo(31.5, 6)
+  })
+
+  it('bolo: metade do brigadeiro entra com a mão de obra dele; preço por fatia ,90', () => {
+    const c = calcularCusto('bolo', ctx)
+    expect(c.linhas.map((l) => Math.round(l.custo * 100) / 100)).toEqual([1.5, 4, 1.2, 12.6])
+    expect(c.custoDireto).toBeCloseTo(39.3, 6)
+    const p = precificar(bolo, c.custoDireto, { ...cfg, arredondamento: 'centavos90' })
+    expect(p.custoPorUnidade).toBeCloseTo(3.275, 6)
+    expect(p.pvSugerido).toBe(6.9)
+    // Produzir 1 bolo tira 395 g de leite condensado (metade das 2 caixinhas do brigadeiro).
+    expect(explodirInsumos('bolo', 1, ctx).get('lc')).toBeCloseTo(395, 6)
+  })
+})

@@ -241,6 +241,9 @@ export const REGRAS: Regra[] = [
   { padrao: /\bSTONE\b|\bCIELO\b|\bREDE\b|PAGSEGURO|GETNET|SUMUP|\bTON\b|ALUGUEL (DE )?MAQ|\bMDR\b/, direcao: 'saida', categoria: 'Taxas de cartão/maquininha' },
 ]
 
+/** Fim do Pix/TED com o banco da outra pessoa: "- ITAÚ UNIBANCO S.A. (0341) Agência: 1 Conta: 2". */
+const BANCO_DO_OUTRO = /\s-\s[^-()]*(?:\s-\s[^-()]*)?\(\d{3,4}\)(?:\s*Ag[eê]ncia:.*)?$/i
+
 const MESMA_TITULARIDADE = /MESMA TITULARIDADE|MESMA TITULAR|MESMO TITULAR|ENTRE CONTAS|CONTA PROPRIA|CONTAS PROPRIAS|TRANSF(ERENCIA)? ENTRE/
 
 // ---- Sugestões -----------------------------------------------------------------------------
@@ -426,18 +429,29 @@ export function sugerir(transacoes: TransacaoOfx[], ctx: ContextoConciliacao): L
     }
 
     const n = normalizar(tr.descricao)
+    // O banco de quem pagou/recebeu ("… - CAIXA ECONOMICA FEDERAL (0104) Agência: 1 Conta: 2", no fim
+    // do Pix do Nubank e outros) não diz que é conta própria: é o banco do cliente ou do fornecedor.
+    // O nome da conta achado só ali fica como palpite para a transferência, sem marcar a linha como
+    // transferência (senão todo Pix de cliente do mesmo banco perderia a categoria e o PDV).
+    const semBancoDoOutro = normalizar(tr.descricao.replace(BANCO_DO_OUTRO, ''))
     let contaTransferenciaId: string | null = null
+    let soNoBancoDoOutro = false
     for (const c of outrasContas) {
       if (c.tipo === 'caixa') continue
-      if (` ${n} `.includes(` ${c.n} `)) {
+      if (` ${semBancoDoOutro} `.includes(` ${c.n} `)) {
         contaTransferenciaId = c.id
+        soNoBancoDoOutro = false
         break
+      }
+      if (!contaTransferenciaId && ` ${n} `.includes(` ${c.n} `)) {
+        contaTransferenciaId = c.id
+        soNoBancoDoOutro = true
       }
     }
     if (!contaTransferenciaId && /\bSAQUE\b/.test(n) && direcao === 'saida') {
       contaTransferenciaId = outrasContas.find((c) => c.tipo === 'caixa')?.id ?? null
     }
-    const pareceTransferencia = !!contaTransferenciaId || MESMA_TITULARIDADE.test(n) || /\bSAQUE\b/.test(n)
+    const pareceTransferencia = (!!contaTransferenciaId && !soNoBancoDoOutro) || MESMA_TITULARIDADE.test(n) || /\bSAQUE\b/.test(n)
     return { duplicataDe, n, contaTransferenciaId, pareceTransferencia }
   })
 

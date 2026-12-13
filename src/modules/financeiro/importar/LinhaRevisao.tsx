@@ -263,6 +263,11 @@ export const LinhaRevisao = memo(function LinhaRevisao({
           {!linha.jaImportada && pdv && pdv.tipo !== 'soma' && e.modo !== 'titulo' && (
             <span className="text-sm text-suave">Pode ser o recebimento das vendas do PDV ({vendasDe(pdv)})? Toque para ver.</span>
           )}
+          {!linha.jaImportada && e.modo === 'categoria' && !linha.talvezTransferencia && !pdv && outraConta && (
+            <span className="text-sm text-suave">
+              {entrada ? 'Veio' : 'Foi'} da sua conta {outraConta.nome}? Toque e escolha “Transferência”.
+            </span>
+          )}
           {!linha.jaImportada && e.modo !== 'titulo' && !linha.titulo && !pdv && alternativaLivre && (
             <span className="text-sm text-suave">
               Pode ser a conta “{tituloPorId.get(alternativaLivre.tituloId)?.descricao}”? Toque para ver.

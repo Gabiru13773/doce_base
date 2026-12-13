@@ -35,6 +35,8 @@ import {
 } from './api'
 import { LeitorCodigo, leitorDisponivel } from '../compras/componentes/LeitorCodigo'
 import { useSaldos } from '../estoque/api'
+import { useProdutos } from '../produtos/api'
+import { useReceitas } from '../receitas/api'
 
 // Valor por unidade base pede mais casas (R$ 0,0165 por g).
 const moedaFina = new Intl.NumberFormat('pt-BR', {
@@ -127,6 +129,8 @@ function Formulario({ original }: { original?: Insumo }) {
   const restaurar = useRestaurarInsumo()
   const idObs = useId()
   const { data: insumos } = useInsumos()
+  const { data: receitas } = useReceitas()
+  const { data: produtos } = useProdutos()
 
   const [nome, setNome] = useState(original?.nome ?? '')
   const [categoria, setCategoria] = useState<CategoriaInsumo>(original?.categoria ?? 'ingrediente')
@@ -163,6 +167,18 @@ function Formulario({ original }: { original?: Insumo }) {
   const temErro = Object.keys(erros).length > 0
   // Código repetido aparece na hora (ex.: logo depois de escanear).
   const mostrar: Erros = tentou ? erros : dono ? { codigo: erros.codigo } : {}
+
+  // Trocar g ↔ ml ↔ un num insumo já usado muda o sentido das quantidades nas receitas e produtos
+  // (300 g de farinha viram 300 unidades) e do saldo do estoque.
+  const usaInsumo = (itens: { tipo: string; id: string }[]) => itens.some((i) => i.tipo === 'insumo' && i.id === original?.id)
+  const usos = original
+    ? [
+        ...(receitas ?? []).filter((r) => usaInsumo(r.itens)),
+        ...(produtos ?? []).filter((p) => p.variacoes.some((v) => usaInsumo(v.itens))),
+      ]
+    : []
+  const mudouFamilia = !!original && unidadeBase(original.unidade_compra) !== unidadeBase(unidade)
+  const NOME_FAMILIA = { g: 'peso', ml: 'volume', un: 'unidades' } as const
 
   const compraValida = qtdNum > 0 && precoNum >= 0
   const compra = { qtdCompra: qtdNum, unidadeCompra: unidade, precoCompra: precoNum }
@@ -254,6 +270,13 @@ function Formulario({ original }: { original?: Insumo }) {
               opcoes={UNIDADES_COMPRA.map((u) => ({ valor: u.valor, rotulo: u.rotulo }))}
             />
           </div>
+          {mudouFamilia && (
+            <p role="alert" className="rounded-xl bg-alerta-claro p-3 text-sm font-medium text-alerta">
+              Atenção: mudar de {NOME_FAMILIA[unidadeBase(original!.unidade_compra)]} para {NOME_FAMILIA[unidadeBase(unidade)]} muda o
+              sentido das quantidades já lançadas (estoque
+              {usos.length > 0 ? ` e ${usos.map((u) => u.nome).join(', ')}` : ''}). Confira esses cadastros depois de salvar.
+            </p>
+          )}
           <EntradaNumero
             rotulo="Preço pago"
             prefixo="R$"

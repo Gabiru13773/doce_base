@@ -341,7 +341,8 @@ export default function PdvPage() {
         {visiveis.length === 0 ? (
           <Vazio titulo="Nada encontrado" texto="Confira o nome ou escolha outra categoria." />
         ) : (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">
+            {/* lg: com o carrinho ao lado sobra pouca largura (tablet deitado, 1024); 3 colunas cortavam os nomes no meio */}
             {visiveis.map((p) => (
               <li key={p.produto.id}>
                 <BotaoProduto opcao={p} preco={precoDe} restam={restamDe} noCarrinho={p.variacoes.reduce((s, v) => s + qtdNoCarrinho(v.variacao.id), 0)} aoTocar={() => tocarProduto(p)} />

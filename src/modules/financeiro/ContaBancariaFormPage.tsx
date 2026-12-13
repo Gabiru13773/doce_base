@@ -14,7 +14,8 @@ export default function ContaBancariaFormPage() {
   const { id } = useParams()
   const contas = useContasFin()
 
-  if (contas.isLoading) return <Carregando />
+  // Na edição, espera a lista atualizada (o cache do aparelho pode estar atrasado em relação ao outro aparelho).
+  if (contas.isLoading || (id && !contas.isFetchedAfterMount && contas.fetchStatus === 'fetching')) return <Carregando />
   if (contas.isError) return <Erro mensagem={mensagemDe(contas.error)} tentarDeNovo={() => void contas.refetch()} />
 
   const lista = contas.data ?? []
@@ -139,7 +140,7 @@ function Formulario({ original, contas }: { original?: ContaFin; contas: ContaFi
             value={saldoEm}
             onChange={(e) => setSaldoEm(e.target.value)}
             erro={mostrar.data}
-            ajuda="O saldo que aparecia no banco nesse dia. Lançamentos de antes dessa data não mudam o saldo."
+            ajuda="O saldo no começo desse dia, antes das movimentações dele (o do fim do dia anterior). Os lançamentos a partir dessa data mudam o saldo; os de antes, não."
           />
         </fieldset>
 

@@ -48,3 +48,17 @@ describe('FITID que o banco repete', () => {
     expect(outubro.transacoes.some((t) => usadosSetembro.has(t.fitid))).toBe(false)
   })
 })
+
+describe('data com fuso diferente do de Brasília', () => {
+  it('hora em UTC na virada do mês fica no dia de Brasília', () => {
+    expect(lerDataOfx('20261101013000[0:GMT]')).toBe('2026-10-31')
+    expect(lerDataOfx('20261101013000.000[+0:UTC]')).toBe('2026-10-31')
+    expect(lerDataOfx('20270101020000[0:GMT]')).toBe('2026-12-31')
+  })
+  it('fuso de Brasília, meia-noite ou sem hora: a data como o banco escreveu', () => {
+    expect(lerDataOfx('20261031235959[-03:EST]')).toBe('2026-10-31')
+    expect(lerDataOfx('20261101000000[0:GMT]')).toBe('2026-11-01')
+    expect(lerDataOfx('20261101')).toBe('2026-11-01')
+    expect(lerDataOfx('20261101120000[0:GMT]')).toBe('2026-11-01')
+  })
+})
