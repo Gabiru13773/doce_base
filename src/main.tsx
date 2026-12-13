@@ -12,7 +12,9 @@ import { ProvedorAviso } from './components/Aviso'
 import { instalarLogsGlobais, log } from './lib/log'
 import { modoLocal } from './lib/supabase'
 
-const UM_DIA = 1000 * 60 * 60 * 24
+// Quanto tempo os dados guardados no aparelho valem sem abrir o app (ex.: fim de semana fechado e
+// segunda-feira sem internet na feira: o PDV ainda abre com os produtos).
+const UMA_SEMANA = 1000 * 60 * 60 * 24 * 7
 
 instalarLogsGlobais({ modo: modoLocal ? 'local (só neste aparelho)' : 'nuvem (Supabase)', versao: __VERSAO__, internet: navigator.onLine })
 
@@ -30,7 +32,7 @@ const queryClient = new QueryClient({
     // Mostra na hora o que está guardado e sempre busca de novo ao abrir uma tela
     // (staleTime 0): o cache salvo no aparelho pode estar alguns segundos atrasado.
     // offlineFirst: sem internet, continua mostrando o que está guardado.
-    queries: { staleTime: 0, gcTime: UM_DIA, retry: 1, networkMode: 'offlineFirst' },
+    queries: { staleTime: 0, gcTime: UMA_SEMANA, retry: 1, networkMode: 'offlineFirst' },
     // always: salvar nunca fica "pendurado" sem internet; mostra o erro na hora.
     mutations: { networkMode: 'always' },
   },
@@ -47,12 +49,41 @@ function guardarNoAparelho(q: Query): boolean {
   return true
 }
 
-// Atualiza o app sozinho quando sai versão nova.
-registerSW({ immediate: true })
+// Atualiza o app sozinho quando sai versão nova. O navegador só procura versão nova ao abrir o app;
+// no celular o app instalado fica dias aberto em segundo plano, então procura também ao voltar
+// para ele (no máximo uma vez por hora).
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registro) {
+    if (!registro) return
+    let ultima = Date.now()
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine || Date.now() - ultima < 1000 * 60 * 60) return
+      ultima = Date.now()
+      registro.update().catch((e: unknown) => log.warn('app', 'Não deu para procurar versão nova', e))
+    })
+  },
+})
+
+// Tela aberta numa versão antiga depois de publicada uma nova: o pedaço do app que ela pede não
+// existe mais no servidor. Recarrega uma vez (pega a versão nova) em vez de mostrar o erro.
+window.addEventListener('vite:preloadError', (ev) => {
+  // sem internet, recarregar trocaria o erro pela página "sem conexão" do navegador
+  if (!navigator.onLine) return
+  try {
+    if (sessionStorage.getItem('euforia:recarregou') === __VERSAO__) return
+    sessionStorage.setItem('euforia:recarregou', __VERSAO__)
+  } catch {
+    return
+  }
+  ev.preventDefault()
+  log.warn('app', 'Parte do app não carregou (versão nova publicada?): recarregando')
+  window.location.reload()
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: UM_DIA, dehydrateOptions: { shouldDehydrateQuery: guardarNoAparelho } }}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: UMA_SEMANA, buster: __VERSAO__, dehydrateOptions: { shouldDehydrateQuery: guardarNoAparelho } }}>
       <ProvedorAuth>
         <ProvedorAviso>
           <BrowserRouter>

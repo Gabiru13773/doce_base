@@ -75,6 +75,13 @@ function ordenar<T>(linhas: T[], ordem?: Ordem): T[] {
   })
 }
 
+// Coluna com valor undefined = "não enviada" nos dois modos. Sem isso o modo local apagava o valor
+// antigo (o JSON some com a chave) e, no Supabase, o upsert de várias linhas gravava o default da
+// tabela por cima (a coluna entra na lista de colunas, mas não no corpo).
+function semIndefinidos<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+}
+
 const bancoSupabase = (sb: NonNullable<typeof supabase>): Banco => ({
   async listar<T extends Registro>(tabela: string, filtro?: Record<string, string | number | boolean>, ordem?: Ordem) {
     // O Supabase devolve no máximo um tanto de linhas por vez (1000 no padrão, mas o projeto pode
@@ -103,14 +110,14 @@ const bancoSupabase = (sb: NonNullable<typeof supabase>): Banco => ({
   async salvar<T extends Registro>(tabela: string, registro: Omit<T, 'id'> & { id?: string }) {
     // upsert de um objeto só: no insert, colunas ausentes usam o default da tabela;
     // no update, só as colunas enviadas são alteradas.
-    const linha = { ...registro, id: registro.id ?? novoId() }
+    const linha = semIndefinidos({ ...registro, id: registro.id ?? novoId() })
     const { data, error } = await sb.from(tabela).upsert(linha, { onConflict: 'id' }).select().single()
     if (error) throw erroDoBanco(error)
     return data as T
   },
   async salvarVarios<T extends Registro>(tabela: string, registros: (Omit<T, 'id'> & { id?: string })[]) {
     if (registros.length === 0) return []
-    const linhas = registros.map((r) => ({ ...r, id: r.id ?? novoId() }))
+    const linhas = registros.map((r) => semIndefinidos({ ...r, id: r.id ?? novoId() }))
     // Num upsert de várias linhas, o PostgREST usa as colunas de todas juntas: numa linha que
     // não traz uma coluna (ex.: criado_em numa edição), a atualização gravaria o default da
     // tabela por cima do valor antigo. Por isso linhas com colunas diferentes vão em grupos
@@ -133,7 +140,7 @@ const bancoSupabase = (sb: NonNullable<typeof supabase>): Banco => ({
   },
   async atualizar<T extends Registro>(tabela: string, id: string, campos: Partial<Omit<T, 'id'>>) {
     // update (e não upsert): não exige as colunas obrigatórias e não recria uma linha apagada.
-    const { data, error } = await sb.from(tabela).update(campos as Record<string, unknown>).eq('id', id).select().maybeSingle()
+    const { data, error } = await sb.from(tabela).update(semIndefinidos(campos) as Record<string, unknown>).eq('id', id).select().maybeSingle()
     if (error) throw erroDoBanco(error)
     return (data ?? null) as T | null
   },
@@ -203,7 +210,7 @@ const bancoLocal: Banco = {
   },
   async salvar<T extends Registro>(tabela: string, registro: Omit<T, 'id'> & { id?: string }) {
     const linhas = lerTabela<T>(tabela)
-    const linha = { ...registro, id: registro.id ?? novoId() } as T
+    const linha = semIndefinidos({ ...registro, id: registro.id ?? novoId() }) as T
     const i = linhas.findIndex((l) => l.id === linha.id)
     // como no Supabase: na atualização só mudam as colunas enviadas, e devolve a linha completa
     const final = i >= 0 ? ({ ...linhas[i], ...linha } as T) : linha
@@ -215,7 +222,7 @@ const bancoLocal: Banco = {
   async salvarVarios<T extends Registro>(tabela: string, registros: (Omit<T, 'id'> & { id?: string })[]) {
     const linhas = lerTabela<T>(tabela)
     const salvas = registros.map((registro) => {
-      const linha = { ...registro, id: registro.id ?? novoId() } as T
+      const linha = semIndefinidos({ ...registro, id: registro.id ?? novoId() }) as T
       const i = linhas.findIndex((l) => l.id === linha.id)
       const final = i >= 0 ? ({ ...linhas[i], ...linha } as T) : linha
       if (i >= 0) linhas[i] = final
@@ -229,7 +236,7 @@ const bancoLocal: Banco = {
     const linhas = lerTabela<T>(tabela)
     const i = linhas.findIndex((l) => l.id === id)
     if (i < 0) return null
-    linhas[i] = { ...linhas[i], ...campos, id } as T
+    linhas[i] = { ...linhas[i], ...semIndefinidos(campos), id } as T
     gravarTabela(tabela, linhas)
     return linhas[i]
   },
@@ -293,7 +300,9 @@ const RESTRICOES: Record<string, string> = {
 
 function erroDoBanco(error: Pick<PostgrestError, 'message' | 'code'> & { details?: string | null }): Error {
   // o erro original (em inglês, com o código) ajuda a achar a causa; a tela mostra a tradução
-  log.warn('db', 'Erro original do banco', { codigo: error.code, mensagem: error.message, detalhes: error.details ?? null })
+  // "Failing row contains (...)" traz a linha inteira (valores, nomes de clientes): não vai para o registro
+  const detalhes = error.details && /^Failing row contains/i.test(error.details) ? '(linha omitida)' : (error.details ?? null)
+  log.warn('db', 'Erro original do banco', { codigo: error.code, mensagem: error.message, detalhes })
   return new Error(traduzirErro(error.message ?? '', error.code ?? '', error.details ?? ''))
 }
 
