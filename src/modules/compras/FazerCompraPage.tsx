@@ -25,7 +25,7 @@ import {
 import { CartaoItem, type AcaoItem } from './componentes/CartaoItem'
 import { Folha } from './componentes/Folha'
 import { FolhaFeito, FolhaNao, FolhaNome, FolhaPegar, FolhaTrocar } from './componentes/FolhasItem'
-import { nomeDoEmail, simplificar, textoQtd } from './componentes/formato'
+import { diaDoCarimbo, nomeDoEmail, simplificar, textoQtd } from './componentes/formato'
 import { LeitorCodigo, leitorDisponivel } from './componentes/LeitorCodigo'
 import { SeletorInsumo } from './componentes/SeletorInsumo'
 
@@ -155,8 +155,9 @@ function CompraAberta({ compra, itens }: { compra: Compra; itens: ItemCompra[] }
   }
 
   function voltarParaFaltam(item: ItemCompra) {
-    // Na troca, a embalagem era a do produto levado: volta a do insumo da lista.
-    const ins = item.status === 'substituido' && item.insumo_id ? insumoPorId.get(item.insumo_id) : undefined
+    // Na troca (e no "Peguei" com embalagem diferente) a embalagem era a do que foi levado: volta a do
+    // insumo da lista, senão o pedido passaria a mostrar "2 × 5 kg" em vez de "2 × 1 kg".
+    const ins = item.status !== 'nao' && item.insumo_id ? insumoPorId.get(item.insumo_id) : undefined
     confirmarItem({
       ...item,
       status: 'pendente',
@@ -542,7 +543,7 @@ function CompraFinalizada({ compra, itens }: { compra: Compra; itens: ItemCompra
       <section className="mb-4 flex items-baseline justify-between gap-3 rounded-2xl border border-borda bg-superficie p-4">
         <div>
           <p className="font-semibold">Compra finalizada</p>
-          {compra.finalizada_em && <p className="text-sm text-suave">em {dataBr(compra.finalizada_em.slice(0, 10))}</p>}
+          {compra.finalizada_em && <p className="text-sm text-suave">em {diaDoCarimbo(compra.finalizada_em)}</p>}
         </div>
         <p className="text-right">
           <span className="block text-sm text-suave">Total pago</span>

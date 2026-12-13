@@ -79,6 +79,8 @@ export function textoSaldo(item: Pick<ItemEstoque, 'saldo' | 'base' | 'nomeUnida
 
 /** "+ 200 g" / "− 1,5 kg" */
 export function textoVariacao(qtd: number, item: Pick<ItemEstoque, 'base' | 'nomeUnidade'>): string {
+  // contagem que só registrou o zero (item nunca contado e sem nada no estoque)
+  if (qtd === 0) return 'contado: 0'
   return `${qtd < 0 ? '−' : '+'} ${textoQtdItem(qtd, item)}`
 }
 

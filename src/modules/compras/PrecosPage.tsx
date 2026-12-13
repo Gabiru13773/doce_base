@@ -4,12 +4,12 @@ import { Link } from 'react-router-dom'
 import { Busca, Carregando, Erro, Pilulas, TituloPagina, Vazio } from '../../components/ui'
 import { faixaPrecos } from '../../lib/compras'
 import { moeda } from '../../lib/format'
-import { dataBr, mensagemDe } from '../financeiro/util'
+import { mensagemDe } from '../financeiro/util'
 import { CATEGORIAS, useInsumos, type CategoriaInsumo, type Insumo } from '../insumos/api'
 import { useHistoricoPorInsumo, type PrecoGuardado } from './api'
 import { LeitorCodigo, leitorDisponivel } from './componentes/LeitorCodigo'
 import { PrecosReferencia } from './componentes/PrecosReferencia'
-import { simplificar, textoEmbalagem } from './componentes/formato'
+import { diaDoCarimbo, simplificar, textoEmbalagem } from './componentes/formato'
 
 // Consulta rápida no corredor do mercado: "quanto paguei nisso da última vez?".
 // Busca pelo nome ou lendo o código de barras.
@@ -139,11 +139,14 @@ function CartaoPreco({
           {faixa ? (
             <PrecosReferencia faixa={faixa} className="mt-1" />
           ) : (
-            <p className="mt-1 text-sm text-suave">Ainda sem preço de compra</p>
+            <p className="mt-1 text-sm text-suave">
+              {/* comprado só numa unidade que não se compara com a do insumo (ex.: insumo em un, comprado em L) */}
+              {historico.length > 0 ? 'Comprado em outra unidade: toque para ver' : 'Ainda sem preço de compra'}
+            </p>
           )}
           {ultima?.local && (
             <p className="text-xs text-suave">
-              Última vez: {ultima.local}, {dataBr(ultima.registrado_em.slice(0, 10))}
+              Última vez: {ultima.local}, {diaDoCarimbo(ultima.registrado_em)}
             </p>
           )}
         </div>
@@ -163,7 +166,7 @@ function CartaoPreco({
               {recentes.map((p) => (
                 <li key={p.id} className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="min-w-0">
-                    <span className="tabular-nums">{dataBr(p.registrado_em.slice(0, 10))}</span>
+                    <span className="tabular-nums">{diaDoCarimbo(p.registrado_em)}</span>
                     <span className="text-suave">
                       {' · '}
                       {textoEmbalagem(p.qtd_compra, p.unidade_compra)}

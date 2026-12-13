@@ -90,10 +90,13 @@ function sugerirAcabando(
   return { novo, n }
 }
 
-/** Saldo para mostrar: sem movimentos conta como 0 só se o insumo tem mínimo (senão não mostra). */
-function saldoDe(saldos: Saldos | undefined, i: Insumo): number | undefined {
+/**
+ * Saldo para mostrar. Sem movimentos: null se o insumo tem mínimo ("ainda não contado"), senão não
+ * mostra. Não vira 0 "acabando": o botão de pôr o que está acabando (precisaComprar) não o incluiria.
+ */
+function saldoDe(saldos: Saldos | undefined, i: Insumo): number | null | undefined {
   if (!saldos) return undefined
-  return saldos.insumos[i.id] ?? (i.estoque_minimo != null && i.estoque_minimo > 0 ? 0 : undefined)
+  return saldos.insumos[i.id] ?? (i.estoque_minimo != null && i.estoque_minimo > 0 ? null : undefined)
 }
 
 /** "1,5 kg", "−200 g" */
@@ -596,12 +599,12 @@ function LinhaInsumo({
   aoMudar: (n: number) => void
   faixa?: FaixaPrecos
   marcados?: DadosItemCompra[]
-  /** quanto tem em estoque (unidade base); undefined = sem dados */
-  saldo?: number
+  /** quanto tem em estoque (unidade base); null = nunca contado; undefined = sem dados */
+  saldo?: number | null
 }) {
   const selecionado = qtd > 0
   const temMinimo = i.estoque_minimo != null && i.estoque_minimo > 0
-  const acabando = saldo !== undefined && precisaComprar(saldo, i.estoque_minimo)
+  const acabando = saldo != null && precisaComprar(saldo, i.estoque_minimo)
   // Já marcado no mercado: não entra de novo (viraria um segundo item igual na compra).
   const bloqueado = !selecionado && !!marcados?.length
   const conteudo = (
@@ -618,7 +621,10 @@ function LinhaInsumo({
             : `Último ${moeda(faixa.ultimo)} · menor ${moeda(faixa.menor)} · maior ${moeda(faixa.maior)}`}
         </span>
       )}
-      {saldo !== undefined && (
+      {saldo === null && (
+        <span className="block text-sm text-suave">Ainda não contado · mínimo {textoSaldo(i.estoque_minimo!, i.unidade_compra)}</span>
+      )}
+      {saldo != null && (
         <span className={`block text-sm ${acabando ? 'font-semibold text-perigo' : 'text-suave'}`}>
           Tem {textoSaldo(saldo, i.unidade_compra)}
           {temMinimo && ` · mínimo ${textoSaldo(i.estoque_minimo!, i.unidade_compra)}`}

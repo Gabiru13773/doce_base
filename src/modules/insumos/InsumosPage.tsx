@@ -104,7 +104,7 @@ export default function InsumosPage() {
             <ul className="flex flex-col gap-2">
               {filtrados.map((i) => (
                 <li key={i.id}>
-                  <CartaoInsumo insumo={i} saldo={saldos ? (saldos.insumos[i.id] ?? (i.estoque_minimo ? 0 : undefined)) : undefined} />
+                  <CartaoInsumo insumo={i} saldo={saldos?.insumos[i.id]} />
                 </li>
               ))}
             </ul>

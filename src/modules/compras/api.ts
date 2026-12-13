@@ -140,12 +140,15 @@ export function useRemoverCompra() {
         for (const i of await db.listar<ItemCompra>('compra_itens', { compra_id: id })) await db.remover('compra_itens', i.id)
         for (const m of await db.listar<{ id: string }>('estoque_movimentos', { compra_id: id })) await db.remover('estoque_movimentos', m.id)
       }
+      // Preços e Financeiro só perdem a ligação no banco (on delete set null). Numa compra aberta
+      // eles só existem se uma finalização falhou no meio: ficariam como saída/conta sem compra.
+      for (const t of ['precos_insumo', 'fin_lancamentos', 'fin_titulos'])
+        for (const l of await db.listar<{ id: string }>(t, { compra_id: id })) await db.remover(t, l.id)
       await db.remover('compras', id)
       fila.descartarCompra(id)
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: CHAVE })
-      qc.invalidateQueries({ queryKey: ['estoque'] })
+      for (const k of [CHAVE, ['estoque'], ['precos_insumo'], ['fin']]) qc.invalidateQueries({ queryKey: k })
     },
   })
 }

@@ -31,3 +31,9 @@ export function nomeDoEmail(email: string | null | undefined): string {
   const parte = email.split('@')[0].split(/[._\-+\d]/).find((p) => p.length > 0) ?? ''
   return parte ? parte[0].toUpperCase() + parte.slice(1).toLowerCase() : ''
 }
+
+/** Data de um carimbo (ISO, em UTC) no dia do aparelho: "2026-12-14T01:30Z" no Brasil é 13/12. */
+export function diaDoCarimbo(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR')
+}

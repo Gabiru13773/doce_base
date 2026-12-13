@@ -71,12 +71,15 @@ function normalizarProducao(p: Producao): Producao {
   return { ...p, lotes: Number(p.lotes), rendimento: Number(p.rendimento), custo_total: num(p.custo_total) }
 }
 
-/** Arredonda como o banco e tira as linhas que ficam zeradas (o banco recusa quantidade 0). */
-function carimbar<T extends { quantidade: number }>(linhas: T[]) {
+/**
+ * Arredonda como o banco e tira as linhas que ficam zeradas (o banco recusa quantidade 0, menos
+ * na contagem: contar zero num item nunca contado registra que ele foi contado).
+ */
+function carimbar<T extends { quantidade: number; origem?: string }>(linhas: T[]) {
   const agora = new Date().toISOString()
   return linhas
     .map((l) => ({ ...l, quantidade: milesimos(l.quantidade), criado_em: agora, atualizado_em: agora }))
-    .filter((l) => l.quantidade !== 0)
+    .filter((l) => l.quantidade !== 0 || l.origem === 'contagem')
 }
 
 /** Mais recente primeiro: pela data e, no mesmo dia, pela hora em que foi registrado. */
@@ -135,10 +138,12 @@ export function useSalvarContagem() {
       const ajustes: Record<string, number> = {}
       const linhas: DadosMovimento[] = []
       for (const { contado, ...c } of contagens) {
-        const saldo = (c.item_tipo === 'insumo' ? saldos.insumos[c.insumo_id ?? ''] : saldos.receitas[c.receita_id ?? '']) ?? 0
-        const quantidade = ajusteContagem(saldo, contado)
+        const atual = c.item_tipo === 'insumo' ? saldos.insumos[c.insumo_id ?? ''] : saldos.receitas[c.receita_id ?? '']
+        const quantidade = ajusteContagem(atual ?? 0, contado)
         ajustes[c.id] = quantidade
-        if (quantidade !== 0) linhas.push({ ...c, quantidade, origem: 'contagem' })
+        // Item nunca contado e contado zero: grava a contagem (com 0) para ele sair de "Não contado"
+        // e passar a dar alerta de acabando.
+        if (quantidade !== 0 || atual === undefined) linhas.push({ ...c, quantidade, origem: 'contagem' })
         // Conferia, mas uma tentativa anterior já tinha gravado um ajuste com este id: tira.
         else if (atuais.some((m) => m.id === c.id)) await db.remover('estoque_movimentos', c.id)
       }
